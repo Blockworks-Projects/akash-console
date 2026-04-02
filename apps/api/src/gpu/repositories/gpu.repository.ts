@@ -3,7 +3,7 @@ import { QueryTypes, Sequelize } from "sequelize";
 import { inject, injectable } from "tsyringe";
 
 import { CHAIN_DB } from "@src/chain";
-import { GpuBreakdownQuery } from "@src/gpu/http-schemas/gpu.schema";
+import type { GpuAnalyticsQuery, GpuBreakdownQuery, GpuGeographyQuery, GpuPriceHistoryQuery } from "@src/gpu/http-schemas/gpu.schema";
 import type { GpuType } from "@src/gpu/types/gpu.type";
 import { toUTC } from "@src/utils";
 import type { GpuConfig } from "../config/env.config";
@@ -235,5 +235,209 @@ export class GpuRepository {
     }
 
     return gpus;
+  }
+
+  async getGpuPriceHistory(query: GpuPriceHistoryQuery) {
+    const days = query.days ?? 90;
+    const conditions: string[] = [`"date" >= CURRENT_DATE - INTERVAL '${days} days'`];
+    const replacements: Record<string, string> = {};
+
+    if (query.vendor) {
+      conditions.push(`"vendor" = :vendor`);
+      replacements.vendor = query.vendor;
+    }
+    if (query.model) {
+      conditions.push(`"model" = :model`);
+      replacements.model = query.model;
+    }
+
+    const where = conditions.join(" AND ");
+
+    return this.#chainDb.query(
+      `SELECT
+        "date"::text as date,
+        "vendor",
+        "model",
+        "interface",
+        "ram",
+        "min_price_usd" as "minPriceUsd",
+        "max_price_usd" as "maxPriceUsd",
+        "avg_price_usd" as "avgPriceUsd",
+        "median_price_usd" as "medianPriceUsd",
+        "min_price_uakt" as "minPriceUakt",
+        "max_price_uakt" as "maxPriceUakt",
+        "avg_price_uakt" as "avgPriceUakt",
+        "median_price_uakt" as "medianPriceUakt",
+        "bid_count" as "bidCount",
+        "provider_count" as "providerCount",
+        "total_supply" as "totalSupply",
+        "total_leased" as "totalLeased"
+      FROM "gpu_price_history"
+      WHERE ${where}
+      ORDER BY "date" ASC, "vendor" ASC, "model" ASC`,
+      {
+        type: QueryTypes.SELECT,
+        replacements
+      }
+    );
+  }
+
+  async getUnfulfilledDemand(query: GpuAnalyticsQuery) {
+    const days = query.days ?? 90;
+    const conditions: string[] = [
+      `dgr."gpuUnits" > 0`,
+      `d."closedHeight" IS NOT NULL`,
+      `l.id IS NULL`,
+      `b."datetime" >= NOW() - INTERVAL '${days} days'`
+    ];
+    const replacements: Record<string, string> = {};
+
+    if (query.vendor) {
+      conditions.push(`dgr."gpuVendor" = :vendor`);
+      replacements.vendor = query.vendor;
+    }
+    if (query.model) {
+      conditions.push(`dgr."gpuModel" = :model`);
+      replacements.model = query.model;
+    }
+
+    return this.#chainDb.query(
+      `SELECT
+        b."datetime"::date::text as date,
+        dgr."gpuVendor" as vendor,
+        dgr."gpuModel" as model,
+        COUNT(DISTINCT d.id)::int as "unfulfilledCount",
+        SUM(dgr."gpuUnits" * dgr."count")::int as "totalGpuUnitsRequested"
+      FROM deployment d
+      INNER JOIN "deploymentGroup" dg ON d.id = dg."deploymentId"
+      INNER JOIN "deploymentGroupResource" dgr ON dg.id = dgr."deploymentGroupId"
+      INNER JOIN block b ON d."closedHeight" = b.height
+      LEFT JOIN lease l ON d.id = l."deploymentId"
+      WHERE ${conditions.join(" AND ")}
+      GROUP BY b."datetime"::date, dgr."gpuVendor", dgr."gpuModel"
+      ORDER BY date ASC`,
+      { type: QueryTypes.SELECT, replacements }
+    );
+  }
+
+  async getBidConversion(query: GpuAnalyticsQuery) {
+    const days = query.days ?? 90;
+    const conditions: string[] = [
+      `dgr."gpuUnits" > 0`,
+      `blk."datetime" >= NOW() - INTERVAL '${days} days'`
+    ];
+    const replacements: Record<string, string> = {};
+
+    if (query.vendor) {
+      conditions.push(`dgr."gpuVendor" = :vendor`);
+      replacements.vendor = query.vendor;
+    }
+    if (query.model) {
+      conditions.push(`dgr."gpuModel" = :model`);
+      replacements.model = query.model;
+    }
+
+    return this.#chainDb.query(
+      `SELECT
+        dgr."gpuVendor" as vendor,
+        dgr."gpuModel" as model,
+        COUNT(DISTINCT b.id)::int as "totalBids",
+        COUNT(DISTINCT l.id)::int as "wonBids",
+        (COUNT(DISTINCT b.id) - COUNT(DISTINCT l.id))::int as "lostBids",
+        ROUND(COUNT(DISTINCT l.id)::numeric / NULLIF(COUNT(DISTINCT b.id), 0) * 100, 2)::float as "conversionRate"
+      FROM bid b
+      INNER JOIN deployment d ON b.owner = d.owner AND b.dseq = d.dseq
+      INNER JOIN "deploymentGroup" dg ON d.id = dg."deploymentId" AND b.gseq = dg.gseq
+      INNER JOIN "deploymentGroupResource" dgr ON dg.id = dgr."deploymentGroupId"
+      LEFT JOIN lease l ON b.owner = l.owner AND b.dseq = l.dseq AND b.gseq = l.gseq
+        AND b.oseq = l.oseq AND b.provider = l."providerAddress"
+      INNER JOIN block blk ON b."createdHeight" = blk.height
+      WHERE ${conditions.join(" AND ")}
+      GROUP BY dgr."gpuVendor", dgr."gpuModel"
+      ORDER BY "totalBids" DESC`,
+      { type: QueryTypes.SELECT, replacements }
+    );
+  }
+
+  async getLeaseChurn(query: GpuAnalyticsQuery) {
+    const days = query.days ?? 90;
+    const conditions: string[] = [
+      `l."gpuUnits" > 0`,
+      `l."gpuVendor" IS NOT NULL`,
+      `b."datetime" >= NOW() - INTERVAL '${days} days'`
+    ];
+    const replacements: Record<string, string> = {};
+
+    if (query.vendor) {
+      conditions.push(`l."gpuVendor" = :vendor`);
+      replacements.vendor = query.vendor;
+    }
+    if (query.model) {
+      conditions.push(`l."gpuModel" = :model`);
+      replacements.model = query.model;
+    }
+
+    return this.#chainDb.query(
+      `SELECT
+        l."gpuVendor" as vendor,
+        l."gpuModel" as model,
+        COUNT(*)::int as "totalLeases",
+        COUNT(CASE WHEN l."closedHeight" IS NOT NULL THEN 1 END)::int as "closedLeases",
+        COUNT(CASE WHEN l."closedHeight" IS NULL THEN 1 END)::int as "activeLeases",
+        ROUND(AVG(CASE WHEN l."closedHeight" IS NOT NULL
+          THEN (l."closedHeight" - l."createdHeight") * 6.0 / 3600.0
+          ELSE NULL END)::numeric, 2)::float as "avgDurationHours",
+        ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (
+          ORDER BY CASE WHEN l."closedHeight" IS NOT NULL
+            THEN (l."closedHeight" - l."createdHeight") * 6.0 / 3600.0
+            ELSE NULL END
+        )::numeric, 2)::float as "medianDurationHours",
+        SUM(l."gpuUnits")::int as "totalGpuUnits"
+      FROM lease l
+      INNER JOIN block b ON l."createdHeight" = b.height
+      WHERE ${conditions.join(" AND ")}
+      GROUP BY l."gpuVendor", l."gpuModel"
+      ORDER BY "totalLeases" DESC`,
+      { type: QueryTypes.SELECT, replacements }
+    );
+  }
+
+  async getGpuGeography(query: GpuGeographyQuery) {
+    const conditions: string[] = [
+      `(p."isOnline" = TRUE OR ps."checkDate" >= NOW() - INTERVAL '30 minutes')`,
+      `gpu."vendor" IS NOT NULL`,
+      `n."gpuAllocatable" > 0`
+    ];
+    const replacements: Record<string, string> = {};
+
+    if (query.vendor) {
+      conditions.push(`gpu."vendor" = :vendor`);
+      replacements.vendor = query.vendor;
+    }
+    if (query.model) {
+      conditions.push(`gpu."name" = :model`);
+      replacements.model = query.model;
+    }
+
+    return this.#chainDb.query(
+      `SELECT
+        p."ipCountry" as country,
+        p."ipCountryCode" as "countryCode",
+        p."ipRegion" as region,
+        gpu."vendor",
+        gpu."name" as model,
+        COUNT(DISTINCT p.owner)::int as "providerCount",
+        COUNT(gpu.id)::int as "gpuCount",
+        SUM(n."gpuAllocatable")::int as allocatable,
+        SUM(n."gpuAllocated")::int as allocated
+      FROM provider p
+      INNER JOIN "providerSnapshot" ps ON p."lastSuccessfulSnapshotId" = ps.id
+      INNER JOIN "providerSnapshotNode" n ON ps.id = n."snapshotId"
+      INNER JOIN "providerSnapshotNodeGPU" gpu ON n.id = gpu."snapshotNodeId"
+      WHERE ${conditions.join(" AND ")}
+      GROUP BY p."ipCountry", p."ipCountryCode", p."ipRegion", gpu."vendor", gpu."name"
+      ORDER BY "gpuCount" DESC`,
+      { type: QueryTypes.SELECT, replacements }
+    );
   }
 }

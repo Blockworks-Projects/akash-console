@@ -1,5 +1,6 @@
 import { MsgCreateBid as MsgCreateBidV4 } from "@akashnetwork/akash-api/akash/market/v1beta4";
 import { MsgCreateBid as MsgCreateBidV5 } from "@akashnetwork/chain-sdk/private-types/akash.v1beta5";
+import { IBC_USDC_DENOMS } from "@akashnetwork/database/chainDefinitions";
 import { Day } from "@akashnetwork/database/dbSchemas/base";
 import { addDays, minutesToSeconds } from "date-fns";
 import { inject, injectable } from "tsyringe";
@@ -84,7 +85,10 @@ export class GpuPriceService {
 
         if (!day || !day.aktPrice) return; // Ignore bids for days where we don't have the AKT price
 
-        if (decodedBid?.price?.denom !== "uakt") return; // Ignore USDC bids for simplicity
+        const denom = decodedBid?.price?.denom;
+        const isUakt = denom === "uakt";
+        const isUsdc = IBC_USDC_DENOMS.includes(denom);
+        if (!isUakt && !isUsdc) return;
 
         const bidGpus = decodedBid.resourcesOffer
           .filter((x: any) => (x.resources?.gpu?.units?.val ? parseInt(uint8arrayToString(x.resources.gpu.units.val)) : 0) > 0)
@@ -93,16 +97,36 @@ export class GpuPriceService {
         // Ignore bids for deployments with more than 1 GPU
         if (bidGpus.length !== 1) return;
 
+        const blockPrice = parseFloat(decodedBid.price.amount);
+        let hourlyPrice: number;
+        let monthlyPrice: number;
+        let hourlyPriceUakt: number;
+        let monthlyPriceUakt: number;
+
+        if (isUsdc) {
+          // USDC is a stablecoin: 1 uusdc = $0.000001
+          hourlyPrice = this.blockPriceToHourlyPriceStablecoin(blockPrice);
+          monthlyPrice = this.blockPriceToMonthlyPriceStablecoin(blockPrice);
+          // Convert to uakt equivalent using AKT price
+          hourlyPriceUakt = day.aktPrice > 0 ? round(hourlyPrice / day.aktPrice * 1_000_000, 2) : 0;
+          monthlyPriceUakt = day.aktPrice > 0 ? round(monthlyPrice / day.aktPrice * 1_000_000, 2) : 0;
+        } else {
+          hourlyPrice = this.blockPriceToHourlyPrice(blockPrice, day.aktPrice);
+          monthlyPrice = this.blockPriceToMonthlyPrice(blockPrice, day.aktPrice);
+          hourlyPriceUakt = this.blockPriceToHourlyUakt(blockPrice);
+          monthlyPriceUakt = this.blockPriceToMonthlyUakt(blockPrice);
+        }
+
         const bid = {
           height: x.height,
           txHash: x.transaction.hash,
           datetime: x.block.datetime,
           provider: provider,
           aktTokenPrice: day.aktPrice,
-          hourlyPrice: this.blockPriceToHourlyPrice(parseFloat(decodedBid.price.amount), day?.aktPrice),
-          monthlyPrice: this.blockPriceToMonthlyPrice(parseFloat(decodedBid.price.amount), day?.aktPrice),
-          hourlyPriceUakt: this.blockPriceToHourlyUakt(parseFloat(decodedBid.price.amount)),
-          monthlyPriceUakt: this.blockPriceToMonthlyUakt(parseFloat(decodedBid.price.amount)),
+          hourlyPrice,
+          monthlyPrice,
+          hourlyPriceUakt,
+          monthlyPriceUakt,
           deployment: {
             owner: d.owner,
             cpuUnits: decodedBid.resourcesOffer
@@ -305,5 +329,13 @@ export class GpuPriceService {
 
   private blockPriceToHourlyUakt(uaktPerBlock: number) {
     return round(averageBlockCountInAnHour * uaktPerBlock, 2);
+  }
+
+  private blockPriceToHourlyPriceStablecoin(uusdcPerBlock: number) {
+    return round((averageBlockCountInAnHour * uusdcPerBlock) / 1_000_000, 2);
+  }
+
+  private blockPriceToMonthlyPriceStablecoin(uusdcPerBlock: number) {
+    return round((averageBlockCountInAMonth * uusdcPerBlock) / 1_000_000, 2);
   }
 }

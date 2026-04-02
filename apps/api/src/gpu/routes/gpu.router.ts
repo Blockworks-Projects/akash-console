@@ -8,9 +8,17 @@ import { SECURITY_NONE } from "@src/core/services/openapi-docs/openapi-security"
 import type { AppEnv } from "@src/core/types/app-context";
 import { GpuController } from "@src/gpu/controllers/gpu.controller";
 import {
+  GpuAnalyticsQuerySchema,
+  GpuBidConversionResponseSchema,
   GpuBreakdownQuerySchema,
   GpuBreakdownResponseSchema,
+  GpuGeographyQuerySchema,
+  GpuGeographyResponseSchema,
+  GpuLeaseChurnResponseSchema,
+  GpuPriceHistoryQuerySchema,
+  GpuPriceHistoryResponseSchema,
   GpuPricesResponseSchema,
+  GpuUnfulfilledDemandResponseSchema,
   ListGpuModelsResponseSchema,
   ListGpuQuerySchema,
   ListGpuResponseSchema
@@ -194,3 +202,115 @@ const handleGetGpuPrices = async <E extends Env>(
 };
 gpuRouter.openapi(getGpuPricesRoute, handleGetGpuPrices<AppEnv>);
 export const getGpuPricesInternalRouter = new OpenAPIHono().openapi(getGpuPricesRoute, handleGetGpuPrices<Env>);
+
+const gpuPriceHistoryRoute = createRoute({
+  method: "get",
+  path: "/v1/gpu-price-history",
+  summary: "Get historical GPU pricing data by model over time.",
+  tags: ["Gpu"],
+  security: SECURITY_NONE,
+  cache: { maxAge: 300, staleWhileRevalidate: 600 },
+  request: {
+    query: GpuPriceHistoryQuerySchema
+  },
+  responses: {
+    200: {
+      description: "Historical GPU pricing data.",
+      content: {
+        "application/json": {
+          schema: GpuPriceHistoryResponseSchema
+        }
+      }
+    }
+  }
+});
+gpuRouter.openapi(gpuPriceHistoryRoute, async function routeGpuPriceHistory(c) {
+  const query = c.req.valid("query");
+  const data = await container.resolve(GpuController).getGpuPriceHistory(query);
+
+  return c.json(data, 200);
+});
+
+// Gap 4: Unfulfilled GPU demand
+const gpuUnfulfilledDemandRoute = createRoute({
+  method: "get",
+  path: "/v1/gpu-demand-unfulfilled",
+  summary: "Get GPU deployment requests that closed without receiving a lease.",
+  tags: ["Gpu"],
+  security: SECURITY_NONE,
+  cache: { maxAge: 300, staleWhileRevalidate: 600 },
+  request: { query: GpuAnalyticsQuerySchema },
+  responses: {
+    200: {
+      description: "Daily unfulfilled GPU demand by model.",
+      content: { "application/json": { schema: GpuUnfulfilledDemandResponseSchema } }
+    }
+  }
+});
+gpuRouter.openapi(gpuUnfulfilledDemandRoute, async function routeGpuUnfulfilledDemand(c) {
+  const query = c.req.valid("query");
+  return c.json(await container.resolve(GpuController).getUnfulfilledDemand(query), 200);
+});
+
+// Gap 5: Bid-to-lease conversion rate
+const gpuBidConversionRoute = createRoute({
+  method: "get",
+  path: "/v1/gpu-bid-conversion",
+  summary: "Get bid-to-lease conversion rates for GPU deployments by model.",
+  tags: ["Gpu"],
+  security: SECURITY_NONE,
+  cache: { maxAge: 300, staleWhileRevalidate: 600 },
+  request: { query: GpuAnalyticsQuerySchema },
+  responses: {
+    200: {
+      description: "Bid-to-lease conversion rates per GPU model.",
+      content: { "application/json": { schema: GpuBidConversionResponseSchema } }
+    }
+  }
+});
+gpuRouter.openapi(gpuBidConversionRoute, async function routeGpuBidConversion(c) {
+  const query = c.req.valid("query");
+  return c.json(await container.resolve(GpuController).getBidConversion(query), 200);
+});
+
+// Gap 6: GPU lease churn analytics
+const gpuLeaseChurnRoute = createRoute({
+  method: "get",
+  path: "/v1/gpu-lease-churn",
+  summary: "Get GPU lease duration and churn analytics by model.",
+  tags: ["Gpu"],
+  security: SECURITY_NONE,
+  cache: { maxAge: 300, staleWhileRevalidate: 600 },
+  request: { query: GpuAnalyticsQuerySchema },
+  responses: {
+    200: {
+      description: "Lease churn stats per GPU model.",
+      content: { "application/json": { schema: GpuLeaseChurnResponseSchema } }
+    }
+  }
+});
+gpuRouter.openapi(gpuLeaseChurnRoute, async function routeGpuLeaseChurn(c) {
+  const query = c.req.valid("query");
+  return c.json(await container.resolve(GpuController).getLeaseChurn(query), 200);
+});
+
+// Gap 7: Geographic GPU supply breakdown
+const gpuGeographyRoute = createRoute({
+  method: "get",
+  path: "/v1/gpu-geography",
+  summary: "Get geographic distribution of GPU supply by country and model.",
+  tags: ["Gpu"],
+  security: SECURITY_NONE,
+  cache: { maxAge: 120, staleWhileRevalidate: 300 },
+  request: { query: GpuGeographyQuerySchema },
+  responses: {
+    200: {
+      description: "GPU supply breakdown by geography.",
+      content: { "application/json": { schema: GpuGeographyResponseSchema } }
+    }
+  }
+});
+gpuRouter.openapi(gpuGeographyRoute, async function routeGpuGeography(c) {
+  const query = c.req.valid("query");
+  return c.json(await container.resolve(GpuController).getGpuGeography(query), 200);
+});

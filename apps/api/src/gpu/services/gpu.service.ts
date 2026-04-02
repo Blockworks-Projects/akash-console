@@ -4,7 +4,7 @@ import { singleton } from "tsyringe";
 
 import { Memoize } from "@src/caching/helpers";
 import { type GpuVendor, ProviderConfigGpusType } from "@src/types/gpu";
-import { type GpuBreakdownQuery } from "../http-schemas/gpu.schema";
+import type { GpuAnalyticsQuery, GpuBreakdownQuery, GpuGeographyQuery, GpuPriceHistoryQuery } from "../http-schemas/gpu.schema";
 import { GpuRepository } from "../repositories/gpu.repository";
 
 @singleton()
@@ -126,5 +126,25 @@ export class GpuService {
   @Memoize({ ttlInSeconds: minutesToSeconds(5) })
   async getGpuBreakdown(query: GpuBreakdownQuery) {
     return await this.gpuRepository.getGpuBreakdown(query);
+  }
+
+  async getGpuPriceHistory(query: GpuPriceHistoryQuery) {
+    return await this.gpuRepository.getGpuPriceHistory(query);
+  }
+
+  async getUnfulfilledDemand(query: GpuAnalyticsQuery) {
+    return await this.gpuRepository.getUnfulfilledDemand(query);
+  }
+
+  async getBidConversion(query: GpuAnalyticsQuery) {
+    return await this.gpuRepository.getBidConversion(query);
+  }
+
+  async getLeaseChurn(query: GpuAnalyticsQuery) {
+    return await this.gpuRepository.getLeaseChurn(query);
+  }
+
+  async getGpuGeography(query: GpuGeographyQuery) {
+    return await this.gpuRepository.getGpuGeography(query);
   }
 }

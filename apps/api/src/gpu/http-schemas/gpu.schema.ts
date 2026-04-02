@@ -92,3 +92,95 @@ export const GpuPricesResponseSchema = z.object({
   )
 });
 export type GpuPricesResponse = z.infer<typeof GpuPricesResponseSchema>;
+
+export const GpuPriceHistoryQuerySchema = z.object({
+  vendor: z.string().optional(),
+  model: z.string().optional(),
+  days: z.coerce.number().int().min(1).max(365).default(90).optional()
+});
+export type GpuPriceHistoryQuery = z.infer<typeof GpuPriceHistoryQuerySchema>;
+
+export const GpuPriceHistoryResponseSchema = z.array(
+  z.object({
+    date: z.string(),
+    vendor: z.string(),
+    model: z.string(),
+    interface: z.string().nullable(),
+    ram: z.string().nullable(),
+    minPriceUsd: z.number().nullable(),
+    maxPriceUsd: z.number().nullable(),
+    avgPriceUsd: z.number().nullable(),
+    medianPriceUsd: z.number().nullable(),
+    minPriceUakt: z.number().nullable(),
+    maxPriceUakt: z.number().nullable(),
+    avgPriceUakt: z.number().nullable(),
+    medianPriceUakt: z.number().nullable(),
+    bidCount: z.number(),
+    providerCount: z.number(),
+    totalSupply: z.number(),
+    totalLeased: z.number()
+  })
+);
+
+// Shared query schema for time-range + GPU filter endpoints
+export const GpuAnalyticsQuerySchema = z.object({
+  vendor: z.string().optional(),
+  model: z.string().optional(),
+  days: z.coerce.number().int().min(1).max(365).default(90).optional()
+});
+export type GpuAnalyticsQuery = z.infer<typeof GpuAnalyticsQuerySchema>;
+
+export const GpuUnfulfilledDemandResponseSchema = z.array(
+  z.object({
+    date: z.string(),
+    vendor: z.string().nullable(),
+    model: z.string().nullable(),
+    unfulfilledCount: z.number(),
+    totalGpuUnitsRequested: z.number()
+  })
+);
+
+export const GpuBidConversionResponseSchema = z.array(
+  z.object({
+    vendor: z.string().nullable(),
+    model: z.string().nullable(),
+    totalBids: z.number(),
+    wonBids: z.number(),
+    lostBids: z.number(),
+    conversionRate: z.number()
+  })
+);
+
+export const GpuLeaseChurnResponseSchema = z.array(
+  z.object({
+    vendor: z.string().nullable(),
+    model: z.string().nullable(),
+    totalLeases: z.number(),
+    closedLeases: z.number(),
+    activeLeases: z.number(),
+    avgDurationHours: z.number().nullable(),
+    medianDurationHours: z.number().nullable(),
+    totalGpuUnits: z.number()
+  })
+);
+
+// Geographic endpoint uses no time filter (current snapshot)
+export const GpuGeographyQuerySchema = z.object({
+  vendor: z.string().optional(),
+  model: z.string().optional()
+});
+export type GpuGeographyQuery = z.infer<typeof GpuGeographyQuerySchema>;
+
+export const GpuGeographyResponseSchema = z.array(
+  z.object({
+    country: z.string().nullable(),
+    countryCode: z.string().nullable(),
+    region: z.string().nullable(),
+    vendor: z.string(),
+    model: z.string(),
+    providerCount: z.number(),
+    gpuCount: z.number(),
+    allocatable: z.number(),
+    allocated: z.number()
+  })
+);
