@@ -585,7 +585,7 @@ export class AkashStatsIndexer extends Indexer {
       include: [
         {
           model: DeploymentGroupResource,
-          attributes: ["count", "cpuUnits", "gpuUnits", "memoryQuantity", "ephemeralStorageQuantity", "persistentStorageQuantity"],
+          attributes: ["count", "cpuUnits", "gpuUnits", "gpuVendor", "gpuModel", "memoryQuantity", "ephemeralStorageQuantity", "persistentStorageQuantity"],
           required: false
         }
       ],
@@ -613,6 +613,8 @@ export class AkashStatsIndexer extends Indexer {
 
     const predictedClosedHeight = Math.ceil(height + deployment.balance / (blockRate + bid.price));
 
+    const gpuResource = deploymentGroup.deploymentGroupResources.find(x => x.gpuUnits > 0);
+
     await Lease.create(
       {
         id: uuid.v4(),
@@ -632,6 +634,8 @@ export class AkashStatsIndexer extends Indexer {
         // Stats
         cpuUnits: deploymentGroup.deploymentGroupResources.map(x => x.cpuUnits * x.count).reduce((a, b) => a + b, 0),
         gpuUnits: deploymentGroup.deploymentGroupResources.map(x => x.gpuUnits * x.count).reduce((a, b) => a + b, 0),
+        gpuVendor: gpuResource?.gpuVendor ?? null,
+        gpuModel: gpuResource?.gpuModel ?? null,
         memoryQuantity: deploymentGroup.deploymentGroupResources.map(x => x.memoryQuantity * x.count).reduce((a, b) => a + b, 0),
         ephemeralStorageQuantity: deploymentGroup.deploymentGroupResources.map(x => x.ephemeralStorageQuantity * x.count).reduce((a, b) => a + b, 0),
         persistentStorageQuantity: deploymentGroup.deploymentGroupResources.map(x => x.persistentStorageQuantity * x.count).reduce((a, b) => a + b, 0)
@@ -672,7 +676,7 @@ export class AkashStatsIndexer extends Indexer {
       include: [
         {
           model: DeploymentGroupResource,
-          attributes: ["count", "cpuUnits", "gpuUnits", "memoryQuantity", "ephemeralStorageQuantity", "persistentStorageQuantity"],
+          attributes: ["count", "cpuUnits", "gpuUnits", "gpuVendor", "gpuModel", "memoryQuantity", "ephemeralStorageQuantity", "persistentStorageQuantity"],
           required: false
         }
       ],
@@ -700,6 +704,8 @@ export class AkashStatsIndexer extends Indexer {
 
     const predictedClosedHeight = Math.ceil(height + deployment.balance / (blockRate + bid.price));
 
+    const gpuResource = deploymentGroup.deploymentGroupResources.find(x => x.gpuUnits > 0);
+
     await Lease.create(
       {
         id: uuid.v4(),
@@ -719,6 +725,8 @@ export class AkashStatsIndexer extends Indexer {
         // Stats
         cpuUnits: deploymentGroup.deploymentGroupResources.map(x => x.cpuUnits * x.count).reduce((a, b) => a + b, 0),
         gpuUnits: deploymentGroup.deploymentGroupResources.map(x => x.gpuUnits * x.count).reduce((a, b) => a + b, 0),
+        gpuVendor: gpuResource?.gpuVendor ?? null,
+        gpuModel: gpuResource?.gpuModel ?? null,
         memoryQuantity: deploymentGroup.deploymentGroupResources.map(x => x.memoryQuantity * x.count).reduce((a, b) => a + b, 0),
         ephemeralStorageQuantity: deploymentGroup.deploymentGroupResources.map(x => x.ephemeralStorageQuantity * x.count).reduce((a, b) => a + b, 0),
         persistentStorageQuantity: deploymentGroup.deploymentGroupResources.map(x => x.persistentStorageQuantity * x.count).reduce((a, b) => a + b, 0)

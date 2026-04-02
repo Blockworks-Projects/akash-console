@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   customType,
+  date,
   doublePrecision,
   foreignKey,
   index,
@@ -133,6 +134,8 @@ export const lease = pgTable(
     denom: varchar({ length: 255 }).notNull(),
     cpuUnits: integer().notNull(),
     gpuUnits: integer().notNull(),
+    gpuVendor: varchar({ length: 255 }),
+    gpuModel: varchar({ length: 255 }),
     // You can use { mode: "bigint" } if numbers are exceeding js number limitations
     memoryQuantity: bigint({ mode: "number" }).notNull(),
     // You can use { mode: "bigint" } if numbers are exceeding js number limitations
@@ -740,5 +743,43 @@ export const bmeStatusChange = pgTable(
       foreignColumns: [block.height],
       name: "bme_status_change_height_fkey"
     })
+  ]
+);
+
+export const gpuPriceHistory = pgTable(
+  "gpu_price_history",
+  {
+    id: uuid()
+      .primaryKey()
+      .notNull()
+      .default(sql`gen_random_uuid()`),
+    date: date().notNull(),
+    vendor: varchar({ length: 255 }).notNull(),
+    model: varchar({ length: 255 }).notNull(),
+    interface: varchar({ length: 255 }),
+    ram: varchar({ length: 255 }),
+    min_price_usd: doublePrecision(),
+    max_price_usd: doublePrecision(),
+    avg_price_usd: doublePrecision(),
+    median_price_usd: doublePrecision(),
+    min_price_uakt: doublePrecision(),
+    max_price_uakt: doublePrecision(),
+    avg_price_uakt: doublePrecision(),
+    median_price_uakt: doublePrecision(),
+    bid_count: integer().notNull().default(0),
+    provider_count: integer().notNull().default(0),
+    total_supply: integer().notNull().default(0),
+    total_leased: integer().notNull().default(0)
+  },
+  table => [
+    uniqueIndex("gpu_price_history_date_vendor_model_interface_ram").using(
+      "btree",
+      table.date.asc().nullsLast(),
+      table.vendor.asc().nullsLast(),
+      table.model.asc().nullsLast(),
+      sql`COALESCE(${table.interface}, '')`,
+      sql`COALESCE(${table.ram}, '')`
+    ),
+    index("gpu_price_history_vendor_model").using("btree", table.vendor.asc().nullsLast(), table.model.asc().nullsLast())
   ]
 );

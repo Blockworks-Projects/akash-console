@@ -19,6 +19,7 @@ import { ExecutionMode, executionMode, isProd } from "./shared/constants";
 import { env } from "./shared/utils/env";
 import { bytesToHumanReadableSize } from "./shared/utils/files";
 import { updateProviderUptime } from "./tasks/providerUptimeTracker";
+import { updateGpuPriceHistory } from "./tasks/gpuPriceHistoryTracker";
 import { updateUsdSpending } from "./tasks/usdSpendingTracker";
 import { addressBalanceMonitor, deploymentBalanceMonitor } from "./monitors";
 import { Scheduler } from "./scheduler";
@@ -104,6 +105,7 @@ function startScheduler() {
     scheduler.registerTask("Provider IP Lookup", () => updateProvidersLocation(), "30 minutes", true);
     scheduler.registerTask("USD Spending Tracker", () => updateUsdSpending(), "1 minute", true);
     scheduler.registerTask("Update provider uptime", () => updateProviderUptime(), "10 minutes", true);
+    scheduler.registerTask("GPU Price History Tracker", () => updateGpuPriceHistory(), "1 hour", true);
   }
 
   if (!activeChain.startHeight) {
