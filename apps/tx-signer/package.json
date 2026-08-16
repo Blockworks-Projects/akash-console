@@ -40,7 +40,7 @@
     "async-sema": "^3.1.1",
     "cockatiel": "^3.2.1",
     "dataloader": "^2.2.2",
-    "hono": "4.6.12",
+    "hono": "4.13.2",
     "http-errors": "^2.0.0",
     "lodash": "^4.17.21",
     "protobufjs": "^6.11.4",
