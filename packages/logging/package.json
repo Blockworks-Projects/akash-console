@@ -36,7 +36,7 @@
   },
   "peerDependencies": {
     "@opentelemetry/api": "^1.9.0",
-    "hono": "4.6.12",
+    "hono": "^4.13.5",
     "pino-pretty": "^11.3.0"
   },
   "peerDependenciesMeta": {
